@@ -1,0 +1,42 @@
+name: Validate deployment
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'deploy/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-deployment-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DJANGO_SECRET_KEY: ci-only-secret-key-for-container-validation-0123456789abcdef
+      ENHANCER_FILES_ROOT: /tmp/document-image-enhancer-files
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose
+        run: docker compose -f deploy/compose.yaml config --quiet
+      - name: Build production containers
+        run: docker compose -f deploy/compose.yaml build
+      - name: Start production stack
+        run: docker compose -f deploy/compose.yaml up --detach
+      - name: Django checks and API tests
+        run: |
+          docker compose -f deploy/compose.yaml exec -T backend python manage.py check --deploy --fail-level ERROR
+          docker compose -f deploy/compose.yaml exec -T backend python manage.py test enhancer --settings=core.settings --noinput
+      - name: Container logs
+        if: failure()
+        run: |
+          docker compose -f deploy/compose.yaml logs --no-color --tail 200
+          sudo find "$ENHANCER_FILES_ROOT/logs" -type f -name '*.log' -exec tail -n 200 -v {} +
+      - name: Stop test stack
+        if: always()
+        run: docker compose -f deploy/compose.yaml down --volumes

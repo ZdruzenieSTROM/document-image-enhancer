@@ -1,0 +1,39 @@
+name: Deploy to STROM
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-strom-document-image-enhancer
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+      ENHANCER_FRONTEND_PORT: ${{ vars.ENHANCER_FRONTEND_PORT || '8830' }}
+      ENHANCER_BACKEND_PORT: ${{ vars.ENHANCER_BACKEND_PORT || '8831' }}
+      ENHANCER_FILES_ROOT: ${{ vars.ENHANCER_FILES_ROOT || '/data/www/opravar' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate deployment configuration
+        env:
+          DEPLOY_KEY: ${{ secrets.WEBSTROM_DEPLOY_SSH_PRIVATE_KEY }}
+          DEPLOY_HOST_KEY: ${{ secrets.WEBSTROM_DEPLOY_SSH_PUBLIC_KEY }}
+        run: |
+          test -n "$DEPLOY_KEY" || { echo 'Missing WEBSTROM_DEPLOY_SSH_PRIVATE_KEY'; exit 1; }
+          test -n "$DEPLOY_HOST_KEY" || { echo 'Missing WEBSTROM_DEPLOY_SSH_PUBLIC_KEY'; exit 1; }
+          docker compose -f deploy/compose.yaml config --quiet
+      # Same SSH Docker deployment action and account as webstrom-prihlasky.
+      - uses: ZdruzenieSTROM/docker-deployment-action@d95d5b3c782f8ed2a5a0549fe8cecc3dd93db090 # v2
+        with:
+          remote_docker_host: webstrom@server.strom.sk
+          ssh_private_key: ${{ secrets.WEBSTROM_DEPLOY_SSH_PRIVATE_KEY }}
+          ssh_public_key: ${{ secrets.WEBSTROM_DEPLOY_SSH_PUBLIC_KEY }}
+          stack_file_name: deploy/compose.yaml
+          args: up --build --detach

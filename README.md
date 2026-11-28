@@ -63,3 +63,7 @@ sudo docker-compose up --build
 
 ## Referencie
 https://strom.sk/
+
+## Nasadenie na server STROM
+
+Produkčné Docker súbory a návod na GitHub Actions sú v [deploy/README.md](deploy/README.md).

@@ -1,0 +1,92 @@
+name: document-image-enhancer
+
+x-resources: &resources
+  mem_limit: 250m
+  memswap_limit: 250m
+  cpus: 0.5
+
+x-backend: &backend
+  <<: *resources
+  image: document-image-enhancer-backend
+  build:
+    context: ..
+    dockerfile: deploy/backend.Dockerfile
+  environment:
+    DJANGO_SETTINGS_MODULE: deployment.settings
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY}
+  volumes:
+    - type: bind
+      source: ${ENHANCER_FILES_ROOT:-/data/www/opravar}/database
+      target: /app/database
+    - type: bind
+      source: ${ENHANCER_FILES_ROOT:-/data/www/opravar}/media
+      target: /app/media
+    - type: bind
+      source: ${ENHANCER_FILES_ROOT:-/data/www/opravar}/static
+      target: /app/static
+    - type: bind
+      source: ${ENHANCER_FILES_ROOT:-/data/www/opravar}/logs
+      target: /app/logs
+  networks:
+    - opravar-network
+  restart: unless-stopped
+  init: true
+
+services:
+  initialize:
+    <<: *backend
+    restart: "no"
+    command:
+      - sh
+      - -ec
+      - |
+        mkdir -p /app/logs/frontend
+        chown 1000:1000 /app/logs/frontend
+        exec >> /app/logs/initialize.log 2>&1
+        python manage.py migrate --noinput
+        python manage.py collectstatic --noinput
+
+  backend:
+    <<: *backend
+    ports:
+      - "127.0.0.1:${ENHANCER_BACKEND_PORT:-8831}:8000"
+    command: [gunicorn, core.wsgi:application, --bind, "0.0.0.0:8000", --workers, "2", --timeout, "120", --access-logfile, /app/logs/access.log, --error-logfile, /app/logs/backend.log, --capture-output]
+    depends_on:
+      initialize:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *backend
+    command: [sh, -ec, "exec python manage.py qcluster >> /app/logs/worker.log 2>&1"]
+    depends_on:
+      initialize:
+        condition: service_completed_successfully
+    stop_grace_period: 330s
+
+  frontend:
+    <<: *resources
+    command: [sh, -ec, "exec node server.js >> /app/logs/frontend/frontend.log 2>&1"]
+    volumes:
+      - type: bind
+        source: ${ENHANCER_FILES_ROOT:-/data/www/opravar}/logs
+        target: /app/logs
+    depends_on:
+      initialize:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${ENHANCER_FRONTEND_PORT:-8830}:3000"
+    build:
+      context: ..
+      dockerfile: deploy/frontend.Dockerfile
+    environment:
+      NODE_ENV: production
+      NEXT_TELEMETRY_DISABLED: "1"
+    networks:
+      - opravar-network
+    restart: unless-stopped
+    init: true
+
+networks:
+  opravar-network:
+    name: opravar-network
+    driver: bridge

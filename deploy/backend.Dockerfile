@@ -1,0 +1,12 @@
+FROM python:3.11-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 git \
+    && rm -rf /var/lib/apt/lists/*
+COPY backend/requirements.txt /tmp/requirements/backend.txt
+COPY deploy/requirements.txt /tmp/requirements/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements/requirements.txt
+COPY backend/ /app/
+COPY deploy/django/ /app/deployment/
+RUN mkdir -p /app/database /app/media /app/static /app/logs
+EXPOSE 8000
