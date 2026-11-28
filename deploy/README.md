@@ -10,9 +10,10 @@ and development settings continue to work as before.
 - `worker`: Django Q2, with no published ports.
 - `initialize`: one-off migrations, static-file collection and log-directory setup; application services start after it finishes successfully.
 
-Every service, including `initialize`, has hard runtime limits of 250 MiB memory
-and 0.5 CPU. The total memory-plus-swap limit is also 250 MiB, allowing no extra
-swap. These are maximums, not reservations; they do not limit image builds.
+The worker has hard runtime limits of 1 GiB memory and 1 CPU. All other services,
+including `initialize`, are limited to 250 MiB memory and 0.5 CPU. Each service
+has its memory-plus-swap limit equal to its memory limit, allowing no extra swap.
+These are maximums, not reservations; they do not limit image builds.
 
 All services join the custom `opravar-network` bridge network.
 Container-to-container connections use service names (for example `backend:8000`),

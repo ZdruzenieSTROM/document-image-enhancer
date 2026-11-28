@@ -57,6 +57,9 @@ services:
 
   worker:
     <<: *backend
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 1.0
     command: [sh, -ec, "exec python manage.py qcluster >> /app/logs/worker.log 2>&1"]
     depends_on:
       initialize:
