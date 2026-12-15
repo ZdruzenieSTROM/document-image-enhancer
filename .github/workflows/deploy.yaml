@@ -1,4 +1,5 @@
-name: Deploy to STROM
+name: Deploy via strom-infra
+run-name: Release Opravár ${{ github.sha }}
 
 on:
   workflow_dispatch:
@@ -7,33 +8,54 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-strom-document-image-enhancer
+  group: opravar-promotion
   cancel-in-progress: false
 
 jobs:
+  build:
+    permissions:
+      contents: read
+      packages: write
+      attestations: write
+      id-token: write
+    uses: ./.github/workflows/publish.yaml
   deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
-      ENHANCER_FRONTEND_PORT: ${{ vars.ENHANCER_FRONTEND_PORT || '8830' }}
-      ENHANCER_BACKEND_PORT: ${{ vars.ENHANCER_BACKEND_PORT || '8831' }}
-      ENHANCER_FILES_ROOT: ${{ vars.ENHANCER_FILES_ROOT || '/data/www/opravar' }}
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - name: Validate deployment configuration
-        env:
-          DEPLOY_KEY: ${{ secrets.WEBSTROM_DEPLOY_SSH_PRIVATE_KEY }}
-          DEPLOY_HOST_KEY: ${{ secrets.WEBSTROM_DEPLOY_SSH_PUBLIC_KEY }}
-        run: |
-          test -n "$DEPLOY_KEY" || { echo 'Missing WEBSTROM_DEPLOY_SSH_PRIVATE_KEY'; exit 1; }
-          test -n "$DEPLOY_HOST_KEY" || { echo 'Missing WEBSTROM_DEPLOY_SSH_PUBLIC_KEY'; exit 1; }
-          docker compose -f deploy/compose.yaml config --quiet
-      # Same SSH Docker deployment action and account as webstrom-prihlasky.
-      - uses: ZdruzenieSTROM/docker-deployment-action@d95d5b3c782f8ed2a5a0549fe8cecc3dd93db090 # v2
+      - name: Create a short-lived infrastructure token
+        id: infra-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          remote_docker_host: webstrom@server.strom.sk
-          ssh_private_key: ${{ secrets.WEBSTROM_DEPLOY_SSH_PRIVATE_KEY }}
-          ssh_public_key: ${{ secrets.WEBSTROM_DEPLOY_SSH_PUBLIC_KEY }}
-          stack_file_name: deploy/compose.yaml
-          args: up --build --detach
+          client-id: ${{ vars.STROM_INFRA_DEPLOY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.STROM_INFRA_DEPLOY_APP_PRIVATE_KEY }}
+          owner: ZdruzenieSTROM
+          repositories: strom-infra
+          permission-contents: write
+          permission-actions: write
+      - name: Check out infrastructure and its version helper
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ZdruzenieSTROM/strom-infra
+          ref: master
+          path: infra
+          token: ${{ steps.infra-token.outputs.token }}
+      - name: Bump and commit the image version
+        working-directory: infra
+        env:
+          IMAGE_VERSION: sha-${{ github.sha }}
+        run: |
+          sh scripts/bump-version.sh opravar "$IMAGE_VERSION"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add apps/opravar/.env
+          if ! git diff --cached --quiet; then
+            git commit -m "Deploy opravar $IMAGE_VERSION"
+            git push origin HEAD:master
+          fi
+      - name: Start infrastructure deployment and print its link
+        env:
+          GH_TOKEN: ${{ steps.infra-token.outputs.token }}
+        run: gh workflow run deploy-opravar.yml --repo ZdruzenieSTROM/strom-infra --ref master

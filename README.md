@@ -66,4 +66,7 @@ https://strom.sk/
 
 ## Nasadenie na server STROM
 
-Produkčné Docker súbory a návod na GitHub Actions sú v [deploy/README.md](deploy/README.md).
+Workflow **Deploy via strom-infra** na vetve `main` publikuje obrazy pre Django
+a Next.js s rovnakou značkou podľa revízie zdrojového kódu. Django web a worker
+používajú spoločný obraz. Konfigurácia produkcie a postup nasadenia sú v
+[strom-infra](https://github.com/ZdruzenieSTROM/strom-infra/blob/master/deploy/README.md#opravár-production-cutover).

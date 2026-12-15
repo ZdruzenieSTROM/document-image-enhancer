@@ -6,7 +6,8 @@ ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
 # Install system dependencies required for OpenCV (cv2) and PyMuPDF
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
     libgl1 \
     libglib2.0-0 \
     git \
@@ -21,3 +22,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy the rest of your backend code
 COPY . .
+
+EXPOSE 8000
+CMD ["sh", "/app/docker-entrypoint.sh"]
